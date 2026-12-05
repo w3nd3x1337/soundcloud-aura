@@ -23,4 +23,6 @@ npm run build
 cargo +stable-x86_64-pc-windows-msvc build --release
 ```
 
+anusaaa
+
 Готовый автономный `.exe` находится в `target/release/soundcloud-aura.exe` (копируется как `release/SoundCloud Aura.exe`). При передаче `.exe` на другой ПК передаётся чистое приложение без вашего аккаунта, лайков и настроек.

@@ -69,8 +69,8 @@ fn main() {
         .unwrap_or(PREFERRED_PORT);
 
     let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .max_blocking_threads(4)
+        .worker_threads(4)
+        .max_blocking_threads(16)
         .enable_all()
         .build()
         .expect("Failed to initialize Tokio runtime");

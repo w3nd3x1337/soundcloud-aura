@@ -37,7 +37,6 @@ enum UserEvent {
     OpenDataFolder,
     Quit,
     PollAuthCookies,
-    TrimMemory,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -170,22 +169,36 @@ fn load_tray_icon(path: &Path) -> Option<tray_icon::Icon> {
 
 #[cfg(windows)]
 fn open_external_url(url: &str) {
-    use windows::Win32::UI::Shell::ShellExecuteW;
-    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    use windows_core::PCWSTR;
+    let owned = url.to_string();
+    std::thread::spawn(move || {
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows_core::PCWSTR;
 
-    let op: Vec<u16> = "open\0".encode_utf16().collect();
-    let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
-    unsafe {
-        let _ = ShellExecuteW(
-            None,
-            PCWSTR(op.as_ptr()),
-            PCWSTR(target.as_ptr()),
-            PCWSTR::null(),
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+        let op: Vec<u16> = "open\0".encode_utf16().collect();
+        let target: Vec<u16> = owned.encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let _ = ShellExecuteW(
+                None,
+                PCWSTR(op.as_ptr()),
+                PCWSTR(target.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            );
+        }
+    });
+}
+
+#[cfg(windows)]
+fn is_left_mouse_button_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 }
+}
+
+#[cfg(not(windows))]
+fn is_left_mouse_button_down() -> bool {
+    true
 }
 
 #[cfg(not(windows))]
@@ -288,60 +301,62 @@ fn configure_main_webview(_webview: &WebView) -> u32 {
     0
 }
 
-/// Gently trims cold working-set pages ONLY for our Rust host process and our own
-/// WebView2 browser/child processes (active UI & audio playback stay completely unaffected).
+/// Gently trims cold working-set pages OFF the Win32 UI thread ONLY when the window is
+/// minimized or hidden to tray (never blocks UI or causes foreground page-fault hitches).
 #[cfg(windows)]
-fn trim_app_memory(wv_browser_pid: u32) {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-        TH32CS_SNAPPROCESS,
-    };
-    use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
-    use windows::Win32::System::Threading::{
-        GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
-    };
+fn trim_app_memory_async(wv_browser_pid: u32) {
+    std::thread::spawn(move || {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
+        };
+        use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+        use windows::Win32::System::Threading::{
+            GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+        };
 
-    unsafe {
-        let _ = K32EmptyWorkingSet(GetCurrentProcess());
-        if wv_browser_pid == 0 {
-            return;
-        }
-        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-            return;
-        };
-        let mut entry = PROCESSENTRY32W {
-            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-            ..Default::default()
-        };
-        let mut target_pids = vec![wv_browser_pid];
-        if Process32FirstW(snap, &mut entry).is_ok() {
-            loop {
-                if entry.th32ParentProcessID == wv_browser_pid {
-                    target_pids.push(entry.th32ProcessID);
+        unsafe {
+            let _ = K32EmptyWorkingSet(GetCurrentProcess());
+            if wv_browser_pid == 0 {
+                return;
+            }
+            let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+                return;
+            };
+            let mut entry = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            let mut target_pids = vec![wv_browser_pid];
+            if Process32FirstW(snap, &mut entry).is_ok() {
+                loop {
+                    if entry.th32ParentProcessID == wv_browser_pid {
+                        target_pids.push(entry.th32ProcessID);
+                    }
+                    if Process32NextW(snap, &mut entry).is_err() {
+                        break;
+                    }
                 }
-                if Process32NextW(snap, &mut entry).is_err() {
-                    break;
+            }
+            let _ = CloseHandle(snap);
+
+            for pid in target_pids {
+                if let Ok(handle) = OpenProcess(
+                    PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION,
+                    false,
+                    pid,
+                ) {
+                    let _ = K32EmptyWorkingSet(handle);
+                    let _ = CloseHandle(handle);
                 }
             }
         }
-        let _ = CloseHandle(snap);
-
-        for pid in target_pids {
-            if let Ok(handle) = OpenProcess(
-                PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION,
-                false,
-                pid,
-            ) {
-                let _ = K32EmptyWorkingSet(handle);
-                let _ = CloseHandle(handle);
-            }
-        }
-    }
+    });
 }
 
 #[cfg(not(windows))]
-fn trim_app_memory(_wv_browser_pid: u32) {}
+fn trim_app_memory_async(_wv_browser_pid: u32) {}
 
 fn collect_soundcloud_cookies(webview: &WebView) -> (String, String, bool) {
     let Ok(cookies) = webview.cookies_for_url("https://soundcloud.com") else {
@@ -443,7 +458,7 @@ fn open_auth_popup(
         let proxy_poll = proxy.clone();
         std::thread::spawn(move || {
             while !stop_clone.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(750));
+                std::thread::sleep(Duration::from_millis(1200));
                 if stop_clone.load(Ordering::SeqCst) {
                     break;
                 }
@@ -518,16 +533,18 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
 
     #[cfg(windows)]
     {
-        // Lean WebView2 flags: keeps smooth GPU glassmorphism while disabling unused Edge services & capping RAM!
+        // Lean, rock-solid WebView2 flags: smooth GPU glassmorphism, zero D3D11 zero-copy stalls,
+        // autoplay enabled, and unused Edge chrome services disabled.
         wv_builder = wv_builder
             .with_additional_browser_args(concat!(
-                "--enable-gpu-rasterization --enable-zero-copy ",
+                "--autoplay-policy=no-user-gesture-required ",
+                "--enable-gpu-rasterization ",
                 "--disable-background-networking --disable-component-update ",
                 "--disable-domain-reliability --disable-sync --disable-extensions ",
                 "--disable-default-apps --disable-speech-api --disable-print-preview ",
                 "--disable-breakpad --renderer-process-limit=1 ",
                 "--disk-cache-size=33554432 --media-cache-size=16777216 ",
-                "--js-flags=--max-old-space-size=192 ",
+                "--js-flags=--max-old-space-size=384 ",
                 "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,",
                 "msEdgeOnDeviceTranslation,msEdgeSidebarV2,msEdgeDiscover,msEdgeShopping,",
                 "Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions"
@@ -541,30 +558,6 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
 
     let _ = main_webview.set_background_color((0, 0, 0, 0));
     let wv_browser_pid = configure_main_webview(&main_webview);
-
-    // Periodic gentle working-set trim (after startup settles + every 60s) to keep RAM ultra-low
-    let stop_trimmer = Arc::new(AtomicBool::new(false));
-    {
-        let stop_t = Arc::clone(&stop_trimmer);
-        let proxy_trim = proxy.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_secs(6));
-            if !stop_t.load(Ordering::SeqCst) {
-                let _ = proxy_trim.send_event(UserEvent::TrimMemory);
-            }
-            while !stop_t.load(Ordering::SeqCst) {
-                for _ in 0..60 {
-                    std::thread::sleep(Duration::from_secs(1));
-                    if stop_t.load(Ordering::SeqCst) {
-                        return;
-                    }
-                }
-                if proxy_trim.send_event(UserEvent::TrimMemory).is_err() {
-                    break;
-                }
-            }
-        });
-    }
 
     // =========================================================================
     // System Tray & Context Menu (muda + tray-icon)
@@ -673,14 +666,12 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
     // =========================================================================
     let mut auth_popup: Option<ActiveAuthPopup> = None;
     let mut last_maximized = main_window.is_maximized();
-    let mut window_focused = true;
-    let mut initial_trim_done = false;
+    let mut is_low_memory = false;
 
     event_loop.run(move |event, elwt, control_flow| {
         *control_flow = ControlFlow::Wait;
 
         let shutdown_cleanup = |tray: &mut Option<TrayIcon>, popup: &mut Option<ActiveAuthPopup>| {
-            stop_trimmer.store(true, Ordering::SeqCst);
             if let Some(p) = popup.take() {
                 p.stop_poller.store(true, Ordering::SeqCst);
             }
@@ -707,12 +698,10 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
                             shutdown_cleanup(&mut tray_icon, &mut auth_popup);
                             *control_flow = ControlFlow::Exit;
                         }
-                        WindowEvent::Focused(focused) => {
-                            window_focused = focused;
-                            if focused {
+                        WindowEvent::Focused(true) => {
+                            if is_low_memory {
+                                is_low_memory = false;
                                 let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Normal);
-                            } else {
-                                let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
                             }
                         }
                         WindowEvent::Resized(_) => {
@@ -726,8 +715,14 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
                                 );
                             }
                             if main_window.is_minimized() {
-                                let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
-                                trim_app_memory(wv_browser_pid);
+                                if !is_low_memory {
+                                    is_low_memory = true;
+                                    let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
+                                    trim_app_memory_async(wv_browser_pid);
+                                }
+                            } else if is_low_memory && main_window.is_visible() {
+                                is_low_memory = false;
+                                let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Normal);
                             }
                         }
                         _ => {}
@@ -775,7 +770,6 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
                                     }
                                 }
                                 drop(p);
-                                trim_app_memory(wv_browser_pid);
                             }
                         }
                     }
@@ -783,28 +777,22 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
             }
 
             Event::UserEvent(user_event) => match user_event {
-                UserEvent::TrimMemory => {
-                    // Run 1 initial trim after boot settles; afterward only trim when unfocused/hidden/minimized
-                    // so we NEVER cause a frame hitch while actively moving the cursor trail!
-                    if !initial_trim_done || !window_focused || !main_window.is_visible() || main_window.is_minimized() {
-                        initial_trim_done = true;
-                        if !window_focused || !main_window.is_visible() || main_window.is_minimized() {
-                            let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
-                        }
-                        trim_app_memory(wv_browser_pid);
-                    }
-                }
-
                 UserEvent::ToggleVisibility => {
                     if main_window.is_visible() {
                         main_window.set_visible(false);
-                        let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
-                        trim_app_memory(wv_browser_pid);
+                        if !is_low_memory {
+                            is_low_memory = true;
+                            let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
+                            trim_app_memory_async(wv_browser_pid);
+                        }
                     } else {
                         main_window.set_visible(true);
                         main_window.set_minimized(false);
                         main_window.set_focus();
-                        let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Normal);
+                        if is_low_memory {
+                            is_low_memory = false;
+                            let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Normal);
+                        }
                     }
                 }
 
@@ -839,7 +827,6 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
                             p.stop_poller.store(true, Ordering::SeqCst);
                             drop(p);
                         }
-                        trim_app_memory(wv_browser_pid);
                         eval_resolve_promise(
                             &main_webview,
                             req_id,
@@ -862,12 +849,17 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
 
                     match cmd {
                         "drag-window" => {
-                            let _ = main_window.drag_window();
+                            if is_left_mouse_button_down() {
+                                let _ = main_window.drag_window();
+                            }
                         }
                         "minimize" => {
                             main_window.set_minimized(true);
-                            let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
-                            trim_app_memory(wv_browser_pid);
+                            if !is_low_memory {
+                                is_low_memory = true;
+                                let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
+                                trim_app_memory_async(wv_browser_pid);
+                            }
                         }
                         "maximize" => {
                             let next = !main_window.is_maximized();
@@ -885,8 +877,11 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
                         }
                         "hide-to-tray" => {
                             main_window.set_visible(false);
-                            let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
-                            trim_app_memory(wv_browser_pid);
+                            if !is_low_memory {
+                                is_low_memory = true;
+                                let _ = main_webview.set_memory_usage_level(MemoryUsageLevel::Low);
+                                trim_app_memory_async(wv_browser_pid);
+                            }
                         }
                         "open-data-dir" => {
                             open_external_url(&data_dir().to_string_lossy());

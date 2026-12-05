@@ -143,6 +143,7 @@ impl DiscordRpcManager {
         {
             if guard.connected {
                 if let Some(ref mut pipe) = guard.pipe {
+                    drain_pipe_nonblocking(pipe);
                     let clear = json!({
                         "cmd": "SET_ACTIVITY",
                         "args": { "pid": std::process::id(), "activity": Value::Null },
@@ -300,9 +301,19 @@ impl DiscordRpcManager {
                                         send_activity_locked(&state, &p, &c);
                                     }
 
-                                    // Keepalive / monitor loop
+                                    // Keepalive / monitor loop (drain inbound replies so OS pipe buffer NEVER fills up!)
                                     loop {
-                                        thread::sleep(Duration::from_secs(5));
+                                        for _ in 0..40 {
+                                            thread::sleep(Duration::from_millis(500));
+                                            let guard =
+                                                state.lock().unwrap_or_else(|e| e.into_inner());
+                                            if guard.generation != my_gen || !guard.enabled {
+                                                return;
+                                            }
+                                            if !guard.connected || guard.pipe.is_none() {
+                                                break;
+                                            }
+                                        }
                                         let mut guard =
                                             state.lock().unwrap_or_else(|e| e.into_inner());
                                         if guard.generation != my_gen || !guard.enabled {
@@ -311,8 +322,9 @@ impl DiscordRpcManager {
                                         if !guard.connected || guard.pipe.is_none() {
                                             break;
                                         }
-                                        // Send PING to verify Discord is still alive
+                                        // Drain any pending PONG/SET_ACTIVITY replies, then send PING
                                         if let Some(ref mut p) = guard.pipe {
+                                            drain_pipe_nonblocking(p);
                                             let ping = encode_packet(OP_PING, &json!({}));
                                             if p.write_all(&ping).is_err() {
                                                 guard.connected = false;
@@ -612,12 +624,34 @@ fn send_activity_locked(state: &Arc<Mutex<RpcState>>, playback: &Value, cfg: &Va
     {
         let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(ref mut pipe) = guard.pipe {
+            drain_pipe_nonblocking(pipe);
             let frame = encode_packet(OP_FRAME, &payload);
             if let Err(e) = pipe.write_all(&frame) {
                 guard.connected = false;
                 guard.pipe = None;
                 guard.last_error = format!("Discord IPC write error: {e}");
             }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn drain_pipe_nonblocking(pipe: &mut std::fs::File) {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::Pipes::PeekNamedPipe;
+
+    let handle = HANDLE(pipe.as_raw_handle() as *mut core::ffi::c_void);
+    let mut scratch = [0u8; 4096];
+    for _ in 0..32 {
+        let mut avail: u32 = 0;
+        let ok = unsafe { PeekNamedPipe(handle, None, 0, None, Some(&mut avail), None).is_ok() };
+        if !ok || avail == 0 {
+            break;
+        }
+        let to_read = (avail as usize).min(scratch.len());
+        if pipe.read(&mut scratch[..to_read]).is_err() {
+            break;
         }
     }
 }

@@ -901,12 +901,18 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAnalyser(analyserNode);
         applyAudioGraphParams(settingsRef.current);
         // Apply capture-isolation audio sink immediately after AudioContext creation
-        void applyAudioSinkRef.current?.();
+        void applyAudioSinkRef.current?.(undefined, true);
       } catch {}
     }
   }, [applyAudioGraphParams]);
 
-  const applyAudioSinkRef = useRef<((overridePrivacy?: AudioPrivacyStatus | null) => Promise<void>) | null>(null);
+  const audioPrivacyRef = useRef<AudioPrivacyStatus | null>(null);
+  const audioPrivacySnapRef = useRef<string>('');
+  const audioDevicesSnapRef = useRef<string>('');
+  const lastAppliedSinkIdRef = useRef<string | null>(null);
+  const applyAudioSinkRef = useRef<
+    ((overridePrivacy?: AudioPrivacyStatus | null, forceSink?: boolean) => Promise<void>) | null
+  >(null);
 
   const enumerateAudioOutputs = useCallback(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) return [];
@@ -918,7 +924,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           deviceId: d.deviceId,
           label: d.label || `Устройство вывода #${idx + 1}`,
         }));
-      setAudioOutputDevices(outputs);
+      const snap = JSON.stringify(outputs);
+      if (snap !== audioDevicesSnapRef.current) {
+        audioDevicesSnapRef.current = snap;
+        setAudioOutputDevices(outputs);
+      }
       return outputs;
     } catch {
       return [];
@@ -926,10 +936,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const applyAudioOutputSink = useCallback(
-    async (overridePrivacy?: AudioPrivacyStatus | null) => {
+    async (overridePrivacy?: AudioPrivacyStatus | null, forceSink = false) => {
       const s = settingsRef.current;
       const outputs = await enumerateAudioOutputs();
-      const priv = overridePrivacy !== undefined ? overridePrivacy : audioPrivacy;
+      const priv = overridePrivacy !== undefined ? overridePrivacy : audioPrivacyRef.current;
 
       let targetId = '';
       let targetLabel = 'По умолчанию (Windows)';
@@ -960,22 +970,25 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
 
-      const audioEl = audioRef.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
-      const ctx = audioCtxRef.current as (AudioContext & { setSinkId?: (id: string) => Promise<void> }) | null;
-      try {
-        if (ctx && typeof ctx.setSinkId === 'function') {
-          await ctx.setSinkId(targetId);
-        }
-      } catch {}
-      try {
-        if (audioEl && typeof audioEl.setSinkId === 'function') {
-          await audioEl.setSinkId(targetId);
-        }
-      } catch {}
+      if (forceSink || targetId !== lastAppliedSinkIdRef.current) {
+        lastAppliedSinkIdRef.current = targetId;
+        const audioEl = audioRef.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+        const ctx = audioCtxRef.current as (AudioContext & { setSinkId?: (id: string) => Promise<void> }) | null;
+        try {
+          if (ctx && typeof ctx.setSinkId === 'function') {
+            await ctx.setSinkId(targetId);
+          }
+        } catch {}
+        try {
+          if (audioEl && typeof audioEl.setSinkId === 'function') {
+            await audioEl.setSinkId(targetId);
+          }
+        } catch {}
+      }
 
-      setActiveAudioSinkLabel(targetLabel);
+      setActiveAudioSinkLabel((prev) => (prev === targetLabel ? prev : targetLabel));
     },
-    [audioPrivacy, enumerateAudioOutputs]
+    [enumerateAudioOutputs]
   );
 
   useEffect(() => {
@@ -985,7 +998,12 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const refreshAudioPrivacy = useCallback(async () => {
     try {
       const status = await api.audioPrivacyStatus();
-      setAudioPrivacy(status);
+      audioPrivacyRef.current = status;
+      const snap = JSON.stringify(status);
+      if (snap !== audioPrivacySnapRef.current) {
+        audioPrivacySnapRef.current = snap;
+        setAudioPrivacy(status);
+      }
       await applyAudioOutputSink(status);
       return status;
     } catch {
@@ -995,11 +1013,17 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     void refreshAudioPrivacy();
+    let debounceId: number | null = null;
     const onDevChange = () => {
-      void refreshAudioPrivacy();
+      if (debounceId) window.clearTimeout(debounceId);
+      debounceId = window.setTimeout(() => {
+        debounceId = null;
+        void refreshAudioPrivacy();
+      }, 500);
     };
     navigator.mediaDevices?.addEventListener?.('devicechange', onDevChange);
     return () => {
+      if (debounceId) window.clearTimeout(debounceId);
       navigator.mediaDevices?.removeEventListener?.('devicechange', onDevChange);
     };
   }, [refreshAudioPrivacy]);
@@ -2210,8 +2234,12 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (enabled) {
           const res = await api.enableAudioIsolation().catch(() => null);
           const st = res?.status || (await api.audioPrivacyStatus().catch(() => null));
-          if (st) setAudioPrivacy(st);
-          await applyAudioOutputSink(st);
+          if (st) {
+            audioPrivacyRef.current = st;
+            audioPrivacySnapRef.current = JSON.stringify(st);
+            setAudioPrivacy(st);
+          }
+          await applyAudioOutputSink(st, true);
           if (st?.isolationActive) {
             showToast(
               `Встроенный канал создан! Запись слышит только игры, музыка идёт напрямую в ${
@@ -2223,8 +2251,12 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
         } else {
           const res = await api.disableAudioIsolation().catch(() => null);
-          if (res?.status) setAudioPrivacy(res.status);
-          await applyAudioOutputSink(res?.status || null);
+          if (res?.status) {
+            audioPrivacyRef.current = res.status;
+            audioPrivacySnapRef.current = JSON.stringify(res.status);
+            setAudioPrivacy(res.status);
+          }
+          await applyAudioOutputSink(res?.status || null, true);
           showToast('Изоляция выключена — звук и устройство Windows восстановлены');
         }
       } finally {
@@ -2238,9 +2270,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setAudioPrivacyLoading(true);
     try {
       const res = await api.enableAudioIsolation();
-      if (res.status) setAudioPrivacy(res.status);
+      if (res.status) {
+        audioPrivacyRef.current = res.status;
+        audioPrivacySnapRef.current = JSON.stringify(res.status);
+        setAudioPrivacy(res.status);
+      }
       await updateSettings({ excludeAudioFromCapture: true });
-      await applyAudioOutputSink(res.status);
+      await applyAudioOutputSink(res.status, true);
       if (res.ok && res.status?.isolationActive) {
         showToast(
           `Встроенный канал активен! Музыка играет в ${res.status.recommendedPhysicalDevice || 'наушники'}, на видео тишина`
