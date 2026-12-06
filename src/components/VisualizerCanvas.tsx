@@ -45,6 +45,7 @@ export const VisualizerCanvas: React.FC<{ className?: string; bars?: number }> =
 
     let rafId = 0;
     let idleTimerId = 0;
+    let lastDrawTs = 0;
     const freqData = analyser ? new Uint8Array(analyser.frequencyBinCount) : new Uint8Array(bars);
     const waveData = analyser ? new Uint8Array(analyser.frequencyBinCount) : new Uint8Array(bars);
     let phase = 0;
@@ -63,9 +64,16 @@ export const VisualizerCanvas: React.FC<{ className?: string; bars?: number }> =
       }
     };
 
-    const render = () => {
+    const render = (now: number) => {
       rafId = 0;
       if (hidden) return;
+
+      // Cap active visualizer at crisp 60fps so 144/180/240Hz monitors don't burn 3x-4x GPU/CPU
+      if (isPlaying && lastDrawTs > 0 && now - lastDrawTs < 15.5) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
+      lastDrawTs = now;
 
       const w = canvas.width;
       const h = canvas.height;

@@ -862,5 +862,7 @@ main.glass-frame .glass-capsule {
 .animate-pop-in { animation: auraPopIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both; will-change: transform, opacity; }
 .animate-fade-up { animation: auraFadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both; will-change: transform, opacity; }
 
-.app-drag { -webkit-app-region: drag; }
-.app-no-drag { -webkit-app-region: no-drag; }
+/* Window dragging is handled natively by rust/desktop.rs via `.app-drag` / `.app-no-drag` selectors.
+   NEVER use `-webkit-app-region: drag` in WebView2 — it triggers a 180Hz UpdateDraggableRegions IPC storm & AppHang! */
+.app-drag { user-select: none; }
+.app-no-drag { user-select: auto; }

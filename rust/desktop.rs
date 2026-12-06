@@ -250,7 +250,8 @@ fn configure_main_webview(webview: &WebView) -> u32 {
     use webview2_com::PermissionRequestedEventHandler;
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2, ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Settings4,
-        ICoreWebView2Settings5, ICoreWebView2Settings6, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+        ICoreWebView2Settings5, ICoreWebView2Settings6, ICoreWebView2Settings9,
+        COREWEBVIEW2_PERMISSION_STATE_ALLOW,
     };
     use windows_core::Interface;
 
@@ -286,6 +287,13 @@ fn configure_main_webview(webview: &WebView) -> u32 {
                 }
                 if let Ok(s6) = settings.cast::<ICoreWebView2Settings6>() {
                     let _ = s6.SetIsSwipeNavigationEnabled(false);
+                }
+                // CRITICAL: Disable WebView2's buggy non-client drag-region tracker!
+                // Otherwise every animation frame (beat-reactive / visualizer @ 180Hz) spams
+                // UpdateDraggableRegions IPC into the Rust main Win32 thread -> 65% kernel CPU & AppHang!
+                // Window dragging is handled cleanly via INIT_BRIDGE_JS -> `drag-window` IPC.
+                if let Ok(s9) = settings.cast::<ICoreWebView2Settings9>() {
+                    let _ = s9.SetIsNonClientRegionSupportEnabled(false);
                 }
             }
         }
