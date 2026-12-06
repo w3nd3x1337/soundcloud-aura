@@ -1144,9 +1144,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             const hls = new HlsCtor({
               enableWorker: false,
               lowLatencyMode: false,
-              maxBufferLength: 15,
-              maxMaxBufferLength: 30,
-              backBufferLength: 10,
+              maxBufferLength: 10,
+              maxMaxBufferLength: 20,
+              backBufferLength: 5,
             });
             hlsRef.current = hls;
             hls.loadSource(fullStreamUrl);

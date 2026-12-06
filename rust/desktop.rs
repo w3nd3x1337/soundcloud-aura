@@ -309,62 +309,66 @@ fn configure_main_webview(_webview: &WebView) -> u32 {
     0
 }
 
-/// Gently trims cold working-set pages OFF the Win32 UI thread ONLY when the window is
-/// minimized or hidden to tray (never blocks UI or causes foreground page-fault hitches).
+/// Gently trims cold working-set pages OFF the Win32 UI thread so Task Manager Memory stays ultra-low
+/// without EVER blocking the Win32 message loop or freezing playback/UI!
 #[cfg(windows)]
-fn trim_app_memory_async(wv_browser_pid: u32) {
-    std::thread::spawn(move || {
-        use windows::Win32::Foundation::CloseHandle;
-        use windows::Win32::System::Diagnostics::ToolHelp::{
-            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-            TH32CS_SNAPPROCESS,
-        };
-        use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
-        use windows::Win32::System::Threading::{
-            GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
-        };
+fn trim_app_memory_now(wv_browser_pid: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+    };
 
-        unsafe {
-            let _ = K32EmptyWorkingSet(GetCurrentProcess());
-            if wv_browser_pid == 0 {
-                return;
-            }
-            let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-                return;
-            };
-            let mut entry = PROCESSENTRY32W {
-                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-                ..Default::default()
-            };
-            let mut target_pids = vec![wv_browser_pid];
-            if Process32FirstW(snap, &mut entry).is_ok() {
-                loop {
-                    if entry.th32ParentProcessID == wv_browser_pid {
-                        target_pids.push(entry.th32ProcessID);
-                    }
-                    if Process32NextW(snap, &mut entry).is_err() {
-                        break;
-                    }
+    unsafe {
+        let _ = K32EmptyWorkingSet(GetCurrentProcess());
+        if wv_browser_pid == 0 {
+            return;
+        }
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut target_pids = vec![wv_browser_pid];
+        if Process32FirstW(snap, &mut entry).is_ok() {
+            loop {
+                if entry.th32ParentProcessID == wv_browser_pid {
+                    target_pids.push(entry.th32ProcessID);
                 }
-            }
-            let _ = CloseHandle(snap);
-
-            for pid in target_pids {
-                if let Ok(handle) = OpenProcess(
-                    PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION,
-                    false,
-                    pid,
-                ) {
-                    let _ = K32EmptyWorkingSet(handle);
-                    let _ = CloseHandle(handle);
+                if Process32NextW(snap, &mut entry).is_err() {
+                    break;
                 }
             }
         }
-    });
+        let _ = CloseHandle(snap);
+
+        for pid in target_pids {
+            if let Ok(handle) = OpenProcess(
+                PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION,
+                false,
+                pid,
+            ) {
+                let _ = K32EmptyWorkingSet(handle);
+                let _ = CloseHandle(handle);
+            }
+        }
+    }
 }
 
 #[cfg(not(windows))]
-fn trim_app_memory_async(_wv_browser_pid: u32) {}
+fn trim_app_memory_now(_wv_browser_pid: u32) {}
+
+fn trim_app_memory_async(wv_browser_pid: u32) {
+    std::thread::spawn(move || {
+        trim_app_memory_now(wv_browser_pid);
+    });
+}
 
 fn collect_soundcloud_cookies(webview: &WebView) -> (String, String, bool) {
     let Ok(cookies) = webview.cookies_for_url("https://soundcloud.com") else {
@@ -541,18 +545,19 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
 
     #[cfg(windows)]
     {
-        // Lean, rock-solid WebView2 flags: smooth GPU glassmorphism, zero D3D11 zero-copy stalls,
-        // autoplay enabled, and unused Edge chrome services disabled.
+        // Ultra-lean, rock-solid WebView2 flags: smooth GPU glassmorphism, compact GPU/JS/disk caches,
+        // autoplay enabled, zero D3D11 zero-copy stalls, and all unused Edge services disabled.
         wv_builder = wv_builder
             .with_additional_browser_args(concat!(
                 "--autoplay-policy=no-user-gesture-required ",
-                "--enable-gpu-rasterization ",
+                "--enable-gpu-rasterization --force-gpu-mem-available-mb=96 ",
+                "--disable-gpu-shader-disk-cache ",
                 "--disable-background-networking --disable-component-update ",
                 "--disable-domain-reliability --disable-sync --disable-extensions ",
                 "--disable-default-apps --disable-speech-api --disable-print-preview ",
                 "--disable-breakpad --renderer-process-limit=1 ",
-                "--disk-cache-size=33554432 --media-cache-size=16777216 ",
-                "--js-flags=--max-old-space-size=384 ",
+                "--disk-cache-size=8388608 --media-cache-size=8388608 ",
+                "--js-flags=--max-old-space-size=160 ",
                 "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,",
                 "msEdgeOnDeviceTranslation,msEdgeSidebarV2,msEdgeDiscover,msEdgeShopping,",
                 "Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions"
@@ -566,6 +571,33 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
 
     let _ = main_webview.set_background_color((0, 0, 0, 0));
     let wv_browser_pid = configure_main_webview(&main_webview);
+
+    // Pure background working-set trimmer (NEVER touches the Win32 UI thread!):
+    // trims cold pages after boot settles (5s) and every 25s so RAM stays ultra-low with zero freezes!
+    let stop_trimmer = Arc::new(AtomicBool::new(false));
+    {
+        let stop_t = Arc::clone(&stop_trimmer);
+        std::thread::spawn(move || {
+            for _ in 0..5 {
+                std::thread::sleep(Duration::from_secs(1));
+                if stop_t.load(Ordering::SeqCst) {
+                    return;
+                }
+            }
+            trim_app_memory_now(wv_browser_pid);
+            while !stop_t.load(Ordering::SeqCst) {
+                for _ in 0..25 {
+                    std::thread::sleep(Duration::from_secs(1));
+                    if stop_t.load(Ordering::SeqCst) {
+                        return;
+                    }
+                }
+                if !stop_t.load(Ordering::SeqCst) {
+                    trim_app_memory_now(wv_browser_pid);
+                }
+            }
+        });
+    }
 
     // =========================================================================
     // System Tray & Context Menu (muda + tray-icon)
@@ -680,6 +712,7 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
         *control_flow = ControlFlow::Wait;
 
         let shutdown_cleanup = |tray: &mut Option<TrayIcon>, popup: &mut Option<ActiveAuthPopup>| {
+            stop_trimmer.store(true, Ordering::SeqCst);
             if let Some(p) = popup.take() {
                 p.stop_poller.store(true, Ordering::SeqCst);
             }
