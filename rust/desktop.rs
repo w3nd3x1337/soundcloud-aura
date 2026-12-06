@@ -545,19 +545,18 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
 
     #[cfg(windows)]
     {
-        // Ultra-lean, rock-solid WebView2 flags: smooth GPU glassmorphism, compact GPU/JS/disk caches,
-        // autoplay enabled, zero D3D11 zero-copy stalls, and all unused Edge services disabled.
+        // Flicker-free, low-RAM WebView2 flags: let RTX GPU use natural VRAM tile cache (no 48MB eviction flicker!),
+        // default multi-threaded rasterization, compact JS/disk/media caches, and unused Edge services disabled.
         wv_builder = wv_builder
             .with_additional_browser_args(concat!(
                 "--autoplay-policy=no-user-gesture-required ",
-                "--enable-gpu-rasterization --force-gpu-mem-available-mb=48 ",
-                "--num-raster-threads=1 --disable-gpu-shader-disk-cache ",
+                "--enable-gpu-rasterization ",
                 "--disable-background-networking --disable-component-update ",
                 "--disable-domain-reliability --disable-sync --disable-extensions ",
                 "--disable-default-apps --disable-speech-api --disable-print-preview ",
                 "--disable-breakpad --renderer-process-limit=1 ",
                 "--disk-cache-size=8388608 --media-cache-size=8388608 ",
-                "--js-flags=--max-old-space-size=128 ",
+                "--js-flags=--max-old-space-size=160 ",
                 "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,",
                 "msEdgeOnDeviceTranslation,msEdgeSidebarV2,msEdgeDiscover,msEdgeShopping,",
                 "Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions"
@@ -573,7 +572,7 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
     let wv_browser_pid = configure_main_webview(&main_webview);
 
     // Pure background working-set trimmer (NEVER touches the Win32 UI thread!):
-    // trims cold pages after boot settles (5s) and every 15s so RAM stays ultra-low even after scrolling covers!
+    // trims cold pages after boot settles (5s) and every 25s so RAM stays ultra-low with zero flicker!
     let stop_trimmer = Arc::new(AtomicBool::new(false));
     {
         let stop_t = Arc::clone(&stop_trimmer);
@@ -586,7 +585,7 @@ pub fn run_desktop_app(app_url: String, state: AppState) {
             }
             trim_app_memory_now(wv_browser_pid);
             while !stop_t.load(Ordering::SeqCst) {
-                for _ in 0..15 {
+                for _ in 0..25 {
                     std::thread::sleep(Duration::from_secs(1));
                     if stop_t.load(Ordering::SeqCst) {
                         return;

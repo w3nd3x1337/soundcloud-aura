@@ -327,7 +327,7 @@ const VisibleVideo: React.FC<{ src: string; className?: string }> = React.memo((
           el.pause();
         }
       },
-      { rootMargin: '80px' }
+      { rootMargin: '240px' }
     );
     observer.observe(el);
     const onVis = () => {

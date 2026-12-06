@@ -726,14 +726,10 @@ main.glass-frame .glass-capsule {
   -webkit-backdrop-filter: none !important;
 }
 
-/* Off-screen list/grid virtualization for instant tab switching with zero visual change */
-.perf-row {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 58px;
-}
+/* List virtualization is handled cleanly by VirtualList.tsx (avoid content-visibility:auto scroll flicker on transparent WebView2) */
+.perf-row,
 .perf-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 240px;
+  contain: layout style;
 }
 
 /* Harmonized active nav button (concentric radius + subtle accent glass blend) */
