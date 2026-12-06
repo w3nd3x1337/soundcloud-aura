@@ -1,27 +1,80 @@
+<div align="center">
+
 # SoundCloud Aura (Rust Edition)
 
-Нативный десктопный клиент SoundCloud на **Rust** (WebView2 + Axum + нативный WASAPI-мост + Discord RPC + шифрование сессии Windows DPAPI) с glassmorphic-интерфейсом.
+**Лёгкий нативный десктопный клиент SoundCloud для Windows с glassmorphic-интерфейсом, изоляцией звука от OBS/ShadowPlay, синхронизированными текстами и «Моей волной».**
 
-## Архитектура
+[![GitHub release](https://shields.io)](https://github.com/w3nd3x1337/soundcloud-aura/releases)
+[![Built with Rust](https://shields.io)](https://rust-lang.org)
 
-- **Ядро и бэкенд (100% Rust)**:
-  - `rust/desktop.rs` — нативное безрамочное прозрачное окно (`tao` + `wry` WebView2), системный трей, глобальные медиа-клавиши и `Alt+H`, встроенное окно входа и CAPTCHA SoundCloud.
-  - `rust/server.rs` — встроенный `axum` API-сервер, HLS-прокси с Range-запросами, параллельная загрузка треков и вшитый статический фронтенд (`rust-embed`).
-  - `rust/soundcloud.rs` — клиент SoundCloud API v2, авто-получение `client_id`, движок рекомендаций «Моя волна», профили, плейлисты и waveform.
-  - `rust/storage.rs` — хранение всех данных **отдельно на диске** в `%LOCALAPPDATA%\SoundCloudAura\` (ничего не сохраняется внутри `.exe`). Токен и cookies аккаунта хранятся в отдельном файле `auth.dpapi`, зашифрованном ключом текущего пользователя Windows (**Windows DPAPI**), и никогда не попадают в `library.json` или `.exe`.
-  - `rust/audio_privacy.rs` — нативный WASAPI Loopback-мост на Rust (изоляция музыки от записи NVIDIA ShadowPlay / OBS без сторонних программ и без внешнего helper-exe).
-  - `rust/discord_rpc.rs` — нативный клиент Discord Rich Presence через Windows Named Pipe (`\\.\pipe\discord-ipc-*`).
-  - `rust/lyrics.rs` — синхронизированные тексты песен (LRCLIB / Spotify) и верифицированные фото/видео артистов (SoundCloud + Deezer).
-  - `rust/market.rs` — поиск живых HD GIF/MP4 (Tenor + Giphy) и обоев (Wallhaven).
-  - `rust/app_icon.rs` — встроенные иконки приложения, конвертер PNG→ICO и обновление ярлыка Windows через COM (`IShellLinkW`).
+### [Скачать последнюю версию (.exe)]([https://github.com](https://github.com/w3nd3x1337/soundcloud-aura/releases/tag/Hotfix))
 
-## Сборка портативного `.exe`
+</div>
 
-```powershell
-npm install
-npm run build
+---
+
+## О проекте
+
+**SoundCloud Aura** — быстрый и компактный десктопный клиент для **SoundCloud**, написанный на **Rust** и **WebView2** с минимальным потреблением ресурсов.
+
+> [!TIP]
+> **Совет:** Интерфейс поддерживает добавление скриншотов и демонстраций непосредственно через редактор репозитория.
+
+---
+
+## Основные возможности
+
+* **Нативный Rust + WebView2** — минимальное потребление ресурсов и быстрый запуск.
+* **Glassmorphic-интерфейс** — полупрозрачное окно с треем и скрытием по клавише <kbd>Alt</kbd> + <kbd>H</kbd>.
+* **Изоляция звука (`WASAPI Loopback`)** — защита от записи музыки в **OBS Studio** и **NVIDIA ShadowPlay**.
+* **«Моя волна» и API v2** — персональные рекомендации и получение `client_id`.
+* **Синхронизированные тексты** — караоке-строки из **LRCLIB** и **Spotify**.
+* **Кастомизация** — поиск GIF/MP4 анимаций (**Tenor + Giphy**) и обоев (**Wallhaven**).
+* **Discord Rich Presence** — интеграция статуса прослушивания.
+* **Безопасность** — глобальные клавиши, защита капчей и шифрование сессий через **Windows DPAPI**.
+
+---
+
+## Установка и запуск
+
+1. Перейдите в раздел **[Releases](https://github.com/w3nd3x1337/soundcloud-aura/releases)**.
+2. Скачайте файл **`SoundCloud Aura.exe`** и запустите его.
+
+> [!NOTE]
+> При первом запуске **Windows SmartScreen** может выдать предупреждение из-за отсутствия цифровой подписи: выберите **«Подробнее»** → **«Выполнить в любом случае»**.
+
+---
+
+## Горячие клавиши
+
+| Комбинация | Действие |
+| :--- | :--- |
+| <kbd>Alt</kbd> + <kbd>H</kbd> | Быстро свернуть / развернуть окно |
+| <kbd>Play/Pause</kbd> <kbd>Next</kbd> <kbd>Prev</kbd> | Глобальное управление воспроизведением |
+
+---
+
+<details>
+<summary><b>Архитектура и сборка</b></summary>
+<br>
+
+Проект включает модули для управления окном (`tao` / `wry`), API-сервером (`axum`), интеграциями SoundCloud, Discord RPC и шифрованием (`storage.rs`).
+
+Для сборки портативного `.exe` (требуются Windows 10/11, Node.js v18+ и Rust):
+
+```bash
+git clone https://github.com
+cd soundcloud-aura
+npm install && npm run build
 cargo +stable-x86_64-pc-windows-msvc build --release
 ```
 
+</details>
 
-Готовый автономный `.exe` находится в `target/release/soundcloud-aura.exe` (копируется как `release/SoundCloud Aura.exe`). При передаче `.exe` на другой ПК передаётся чистое приложение без вашего аккаунта, лайков и настроек.
+---
+
+<div align="center">
+
+Понравился проект? Поставьте **Star** репозиторию.
+
+</div>
