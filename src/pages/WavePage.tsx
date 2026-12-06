@@ -11,7 +11,9 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
+import { scThumb } from '../api';
 import { TrackRow } from '../components/TrackRow';
+import { VirtualList } from '../components/VirtualList';
 import { FadeText } from '../components/ui/FadeText';
 import { VisualizerCanvas } from '../components/VisualizerCanvas';
 import { usePlayer } from '../context/PlayerContext';
@@ -189,7 +191,13 @@ export const WavePage: React.FC<WavePageProps> = ({ onNavigate }) => {
                 className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-black/30 border border-white/15 text-[11px] text-white/85 hover:border-white/30 cursor-pointer max-w-[180px]"
               >
                 {seed.artwork && (
-                  <img src={seed.artwork} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" />
+                  <img
+                    src={scThumb(seed.artwork, 'tiny')}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="w-4 h-4 rounded-full object-cover shrink-0"
+                  />
                 )}
                 <FadeText as="span" className="min-w-0 flex-1">{seed.title}</FadeText>
               </button>
@@ -239,8 +247,12 @@ export const WavePage: React.FC<WavePageProps> = ({ onNavigate }) => {
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-1">
-            {waveTracks.map((track, idx) => (
+          <VirtualList
+            items={waveTracks}
+            estimateRowHeight={62}
+            gap={4}
+            className="flex flex-col gap-1"
+            renderItem={(track, idx) => (
               <TrackRow
                 key={`${track.id}-${idx}`}
                 track={track}
@@ -248,8 +260,8 @@ export const WavePage: React.FC<WavePageProps> = ({ onNavigate }) => {
                 trackList={waveTracks}
                 onNavigate={onNavigate}
               />
-            ))}
-          </div>
+            )}
+          />
         )}
       </section>
     </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Flame, Pause, Play, Radio, RefreshCw, Sparkles, Users } from 'lucide-react';
-import { api, formatCount } from '../api';
+import { api, formatCount, scThumb } from '../api';
 import { PlaylistCard } from '../components/PlaylistCard';
 import { TrackRow } from '../components/TrackRow';
 import { FadeText } from '../components/ui/FadeText';
@@ -198,7 +198,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <div className="lg:col-span-7 relative rounded-[26px] overflow-hidden glass-panel p-6 border border-white/18 flex flex-col sm:flex-row items-center gap-5">
             <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-2xl overflow-hidden shrink-0 border border-white/20 shadow-xl">
               {heroTrack.artwork ? (
-                <img src={heroTrack.artwork} alt={heroTrack.title} className="w-full h-full object-cover" />
+                <img
+                  src={scThumb(heroTrack.artwork, 'card')}
+                  alt={heroTrack.title}
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                />
               ) : (
                 <div className="w-full h-full accent-btn" />
               )}

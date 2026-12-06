@@ -1,5 +1,6 @@
 import React from 'react';
 import { Disc3, Play } from 'lucide-react';
+import { scThumb } from '../api';
 import type { AppRoute, SCPlaylist } from '../types';
 import { FadeText } from './ui/FadeText';
 
@@ -41,9 +42,10 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = React.memo(({ playlist,
       <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-white/5 border border-white/10">
         {playlist.artwork ? (
           <img
-            src={playlist.artwork}
+            src={scThumb(playlist.artwork, 'card')}
             alt={playlist.title}
             loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (

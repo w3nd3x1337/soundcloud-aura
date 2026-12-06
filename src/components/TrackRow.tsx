@@ -11,7 +11,7 @@ import {
   Repeat2,
   Trash2,
 } from 'lucide-react';
-import { formatCount, formatDuration } from '../api';
+import { formatCount, formatDuration, scThumb } from '../api';
 import { usePlayer } from '../context/PlayerContext';
 import type { AppRoute, SCTrack } from '../types';
 import { FadeText } from './ui/FadeText';
@@ -97,9 +97,10 @@ export const TrackRow: React.FC<TrackRowProps> = React.memo(({
       >
         {track.artworkSmall || track.artwork ? (
           <img
-            src={track.artworkSmall || track.artwork}
+            src={scThumb(track.artworkSmall || track.artwork, 'tiny')}
             alt={track.title}
             loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (

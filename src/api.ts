@@ -364,3 +364,17 @@ export function formatRelativeDate(iso: string): string {
   if (diffDays < 365) return `${Math.floor(diffDays / 30)} мес. назад`;
   return `${Math.floor(diffDays / 365)} г. назад`;
 }
+
+const SC_ART_SIZE_RE = /-(?:t500x500|t300x300|t200x200|large|badge|small)\.(jpg|jpeg|png|webp)(\?.*)?$/i;
+
+/**
+ * Picks optimal SoundCloud CDN artwork size so small thumbnails never waste 1MB+ RGBA RAM per cover:
+ * - 'tiny' -> 100x100 (-large, 40 KB RGBA — >2x Retina sharp for 36-44px rows/avatars)
+ * - 'card' -> 200x200 (-t200x200, 160 KB RGBA vs 1 MB t500x500 — 6.25x less RAM for grid cards)
+ */
+export function scThumb(url: string | undefined | null, tier: 'tiny' | 'card' = 'tiny'): string {
+  if (!url) return '';
+  if (!url.includes('sndcdn.com')) return url;
+  const target = tier === 'tiny' ? 'large' : 't200x200';
+  return url.replace(SC_ART_SIZE_RE, `-${target}.$1$2`);
+}

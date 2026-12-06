@@ -12,9 +12,10 @@ import {
   Shuffle,
   UserCheck,
 } from 'lucide-react';
-import { formatCount } from '../api';
+import { formatCount, scThumb } from '../api';
 import { PlaylistCard } from '../components/PlaylistCard';
 import { TrackRow } from '../components/TrackRow';
+import { VirtualList } from '../components/VirtualList';
 import { FadeText } from '../components/ui/FadeText';
 import { usePlayer } from '../context/PlayerContext';
 import type { AppRoute } from '../types';
@@ -126,8 +127,12 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
               Нажмите на сердечко рядом с любым треком или войдите в аккаунт SoundCloud в Настройках.
             </div>
           ) : (
-            <div className="flex flex-col gap-1">
-              {library.likedTracks.map((t, i) => (
+            <VirtualList
+              items={library.likedTracks}
+              estimateRowHeight={library.settings.compactMode ? 48 : 62}
+              gap={4}
+              className="flex flex-col gap-1"
+              renderItem={(t, i) => (
                 <TrackRow
                   key={t.id}
                   track={t}
@@ -135,8 +140,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                   trackList={library.likedTracks}
                   onNavigate={onNavigate}
                 />
-              ))}
-            </div>
+              )}
+            />
           )}
         </div>
       )}
@@ -177,8 +182,12 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
               Репостов пока нет — войдите в аккаунт SoundCloud или нажмите кнопку репоста у любого трека.
             </div>
           ) : (
-            <div className="flex flex-col gap-1">
-              {repostedTracks.map((t, i) => (
+            <VirtualList
+              items={repostedTracks}
+              estimateRowHeight={library.settings.compactMode ? 48 : 62}
+              gap={4}
+              className="flex flex-col gap-1"
+              renderItem={(t, i) => (
                 <TrackRow
                   key={`rep-${t.id}-${i}`}
                   track={t}
@@ -186,8 +195,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                   trackList={repostedTracks}
                   onNavigate={onNavigate}
                 />
-              ))}
-            </div>
+              )}
+            />
           )}
         </div>
       )}
@@ -224,8 +233,10 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                   <div className="aspect-square w-full rounded-2xl overflow-hidden bg-white/10 border border-white/15">
                     {cover ? (
                       <img
-                        src={cover}
+                        src={scThumb(cover, 'card')}
                         alt={pl.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                     ) : (
@@ -263,15 +274,21 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
           {library.history.length === 0 ? (
             <div className="py-12 text-center text-sm text-white/50">История пока пуста.</div>
           ) : (
-            library.history.map((t, i) => (
-              <TrackRow
-                key={`${t.id}-${i}`}
-                track={t}
-                index={i}
-                trackList={library.history}
-                onNavigate={onNavigate}
-              />
-            ))
+            <VirtualList
+              items={library.history}
+              estimateRowHeight={library.settings.compactMode ? 48 : 62}
+              gap={6}
+              className="flex flex-col gap-1.5"
+              renderItem={(t, i) => (
+                <TrackRow
+                  key={`${t.id}-${i}`}
+                  track={t}
+                  index={i}
+                  trackList={library.history}
+                  onNavigate={onNavigate}
+                />
+              )}
+            />
           )}
         </div>
       )}
@@ -292,7 +309,13 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
               >
                 <div className="w-24 h-24 rounded-full overflow-hidden border border-white/20 bg-white/10">
                   {artist.avatar ? (
-                    <img src={artist.avatar} alt={artist.username} className="w-full h-full object-cover" />
+                    <img
+                      src={scThumb(artist.avatar, 'card')}
+                      alt={artist.username}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <div className="w-full h-full accent-btn" />
                   )}

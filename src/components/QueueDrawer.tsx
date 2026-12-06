@@ -1,9 +1,10 @@
 import React from 'react';
 import { Radio, Trash2, X } from 'lucide-react';
-import { formatDuration } from '../api';
+import { formatDuration, scThumb } from '../api';
 import { usePlayer } from '../context/PlayerContext';
 import { AuraSwitch } from './ui/AuraSwitch';
 import { FadeText } from './ui/FadeText';
+import { VirtualList } from './VirtualList';
 
 interface QueueDrawerProps {
   open: boolean;
@@ -75,51 +76,59 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
               Очередь пуста. Включите любой трек — и SoundCloud Aura соберёт волну.
             </div>
           ) : (
-            queue.map((track, idx) => {
-              const isCurrent = idx === queueIndex;
-              return (
-                <div
-                  key={`${track.id}-${idx}`}
-                  onClick={() => jumpToQueueIndex(idx)}
-                  className={`group flex items-center gap-2.5 p-2 rounded-2xl cursor-pointer transition-all border ${
-                    isCurrent
-                      ? 'bg-white/[0.12] border-white/20'
-                      : 'bg-transparent border-transparent hover:bg-white/[0.06]'
-                  }`}
-                >
-                  <img
-                    src={track.artworkSmall || track.artwork}
-                    alt=""
-                    className="w-9 h-9 rounded-xl object-cover bg-white/10 shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <FadeText
-                      className={`text-xs font-medium ${
-                        isCurrent ? 'text-[var(--accent-primary)]' : 'text-white/90'
-                      }`}
-                    >
-                      {track.title}
-                    </FadeText>
-                    <FadeText className="text-[11px] text-white/50">{track.artist}</FadeText>
+            <VirtualList
+              items={queue}
+              estimateRowHeight={54}
+              gap={4}
+              className="flex flex-col gap-1"
+              renderItem={(track, idx) => {
+                const isCurrent = idx === queueIndex;
+                return (
+                  <div
+                    key={`${track.id}-${idx}`}
+                    onClick={() => jumpToQueueIndex(idx)}
+                    className={`group flex items-center gap-2.5 p-2 rounded-2xl cursor-pointer transition-all border ${
+                      isCurrent
+                        ? 'bg-white/[0.12] border-white/20'
+                        : 'bg-transparent border-transparent hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <img
+                      src={scThumb(track.artworkSmall || track.artwork, 'tiny')}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="w-9 h-9 rounded-xl object-cover bg-white/10 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <FadeText
+                        className={`text-xs font-medium ${
+                          isCurrent ? 'text-[var(--accent-primary)]' : 'text-white/90'
+                        }`}
+                      >
+                        {track.title}
+                      </FadeText>
+                      <FadeText className="text-[11px] text-white/50">{track.artist}</FadeText>
+                    </div>
+                    <span className="font-mono-tech text-[10.5px] text-white/40 group-hover:hidden">
+                      {formatDuration(track.duration)}
+                    </span>
+                    {!isCurrent && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeFromQueue(idx);
+                        }}
+                        className="hidden group-hover:flex p-1 rounded-lg hover:bg-rose-500/20 text-white/50 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                  <span className="font-mono-tech text-[10.5px] text-white/40 group-hover:hidden">
-                    {formatDuration(track.duration)}
-                  </span>
-                  {!isCurrent && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeFromQueue(idx);
-                      }}
-                      className="hidden group-hover:flex p-1 rounded-lg hover:bg-rose-500/20 text-white/50 hover:text-rose-400 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              );
-            })
+                );
+              }}
+            />
           )}
         </div>
       </div>

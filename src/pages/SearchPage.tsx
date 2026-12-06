@@ -14,9 +14,10 @@ import {
   Waves,
   Zap,
 } from 'lucide-react';
-import { api, formatCount } from '../api';
+import { api, formatCount, scThumb } from '../api';
 import { PlaylistCard } from '../components/PlaylistCard';
 import { TrackRow } from '../components/TrackRow';
+import { VirtualList } from '../components/VirtualList';
 import { FadeText } from '../components/ui/FadeText';
 import type { AppRoute, SearchResult } from '../types';
 
@@ -284,8 +285,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                     <div className="w-24 h-24 rounded-full overflow-hidden border border-white/20 bg-white/10 shadow-lg">
                       {u.avatar ? (
                         <img
-                          src={u.avatar}
+                          src={scThumb(u.avatar, 'card')}
                           alt={u.username}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       ) : (
@@ -316,15 +319,21 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                 <Music2 className="w-4 h-4 text-[var(--accent-primary)]" />
                 Треки
               </h2>
-              {result.tracks.map((track, idx) => (
-                <TrackRow
-                  key={`${track.id}-${idx}`}
-                  track={track}
-                  index={idx}
-                  trackList={result.tracks}
-                  onNavigate={onNavigate}
-                />
-              ))}
+              <VirtualList
+                items={result.tracks}
+                estimateRowHeight={62}
+                gap={8}
+                className="flex flex-col gap-2"
+                renderItem={(track, idx) => (
+                  <TrackRow
+                    key={`${track.id}-${idx}`}
+                    track={track}
+                    index={idx}
+                    trackList={result.tracks}
+                    onNavigate={onNavigate}
+                  />
+                )}
+              />
             </section>
           )}
 

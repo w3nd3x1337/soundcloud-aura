@@ -14,6 +14,7 @@ import {
 import { api, formatCount } from '../api';
 import { PlaylistCard } from '../components/PlaylistCard';
 import { TrackRow } from '../components/TrackRow';
+import { VirtualList } from '../components/VirtualList';
 import { usePlayer } from '../context/PlayerContext';
 import type { AppRoute, SCPlaylist, SCTrack, SCUser } from '../types';
 
@@ -239,15 +240,21 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({ userId, initialUser, onN
                   Список лайков пуст или скрыт.
                 </div>
               ) : (
-                likes.map((t, i) => (
-                  <TrackRow
-                    key={`like-${t.id}-${i}`}
-                    track={t}
-                    index={i}
-                    trackList={likes}
-                    onNavigate={onNavigate}
-                  />
-                ))
+                <VirtualList
+                  items={likes}
+                  estimateRowHeight={62}
+                  gap={6}
+                  className="flex flex-col gap-1.5"
+                  renderItem={(t, i) => (
+                    <TrackRow
+                      key={`like-${t.id}-${i}`}
+                      track={t}
+                      index={i}
+                      trackList={likes}
+                      onNavigate={onNavigate}
+                    />
+                  )}
+                />
               )}
             </div>
           )}
@@ -259,15 +266,21 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({ userId, initialUser, onN
                   Репостов пока нет.
                 </div>
               ) : (
-                reposts.map((t, i) => (
-                  <TrackRow
-                    key={`repost-${t.id}-${i}`}
-                    track={t}
-                    index={i}
-                    trackList={reposts}
-                    onNavigate={onNavigate}
-                  />
-                ))
+                <VirtualList
+                  items={reposts}
+                  estimateRowHeight={62}
+                  gap={6}
+                  className="flex flex-col gap-1.5"
+                  renderItem={(t, i) => (
+                    <TrackRow
+                      key={`repost-${t.id}-${i}`}
+                      track={t}
+                      index={i}
+                      trackList={reposts}
+                      onNavigate={onNavigate}
+                    />
+                  )}
+                />
               )}
             </div>
           )}
@@ -279,15 +292,21 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({ userId, initialUser, onN
                   Загруженных треков нет.
                 </div>
               ) : (
-                tracks.map((t, i) => (
-                  <TrackRow
-                    key={`track-${t.id}-${i}`}
-                    track={t}
-                    index={i}
-                    trackList={tracks}
-                    onNavigate={onNavigate}
-                  />
-                ))
+                <VirtualList
+                  items={tracks}
+                  estimateRowHeight={62}
+                  gap={6}
+                  className="flex flex-col gap-1.5"
+                  renderItem={(t, i) => (
+                    <TrackRow
+                      key={`track-${t.id}-${i}`}
+                      track={t}
+                      index={i}
+                      trackList={tracks}
+                      onNavigate={onNavigate}
+                    />
+                  )}
+                />
               )}
             </div>
           )}

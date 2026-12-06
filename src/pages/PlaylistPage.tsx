@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Disc3, ExternalLink, Play, Shuffle, Trash2 } from 'lucide-react';
 import { api, formatDuration } from '../api';
 import { TrackRow } from '../components/TrackRow';
+import { VirtualList } from '../components/VirtualList';
 import { usePlayer } from '../context/PlayerContext';
 import type { AppRoute, SCPlaylist, SCTrack } from '../types';
 
@@ -199,20 +200,26 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
               : 'В этом плейлисте нет доступных треков.'}
           </div>
         ) : (
-          tracks.map((track, idx) => (
-            <TrackRow
-              key={`${track.id}-${idx}`}
-              track={track}
-              index={idx}
-              trackList={tracks}
-              onNavigate={onNavigate}
-              onRemoveFromLocalPlaylist={
-                isLocal && localPlaylist
-                  ? () => removeTrackFromPlaylist(localPlaylist.id, track)
-                  : undefined
-              }
-            />
-          ))
+          <VirtualList
+            items={tracks}
+            estimateRowHeight={62}
+            gap={4}
+            className="flex flex-col gap-1"
+            renderItem={(track, idx) => (
+              <TrackRow
+                key={`${track.id}-${idx}`}
+                track={track}
+                index={idx}
+                trackList={tracks}
+                onNavigate={onNavigate}
+                onRemoveFromLocalPlaylist={
+                  isLocal && localPlaylist
+                    ? () => removeTrackFromPlaylist(localPlaylist.id, track)
+                    : undefined
+                }
+              />
+            )}
+          />
         )}
       </section>
     </div>

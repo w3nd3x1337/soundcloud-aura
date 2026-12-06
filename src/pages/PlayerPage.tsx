@@ -26,10 +26,11 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { api, formatCount, formatDuration } from '../api';
+import { api, formatCount, formatDuration, scThumb } from '../api';
 import { AuraSlider } from '../components/ui/AuraSlider';
 import { AuraSwitch } from '../components/ui/AuraSwitch';
 import { FadeText } from '../components/ui/FadeText';
+import { VirtualList } from '../components/VirtualList';
 import { VisualizerCanvas } from '../components/VisualizerCanvas';
 import { Waveform } from '../components/Waveform';
 import { usePlaybackTime, usePlayer } from '../context/PlayerContext';
@@ -418,8 +419,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ onNavigate, onOpenFullsc
         <div className="text-xs text-white/55">Нажмите «+ Похожие» или запустите «Мою волну»</div>
       </div>
     ) : (
-      <div className="flex flex-col gap-1">
-        {queue.map((track, idx) => {
+      <VirtualList
+        items={queue}
+        estimateRowHeight={s.compactMode ? 48 : 54}
+        gap={4}
+        className="flex flex-col gap-1"
+        renderItem={(track, idx) => {
           const isCurrent = idx === queueIndex;
           const tLiked = isLiked(track.id);
           return (
@@ -441,7 +446,13 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ onNavigate, onOpenFullsc
                   String(idx + 1).padStart(2, '0')
                 )}
               </span>
-              <img src={track.artworkSmall || track.artwork} alt="" className="w-9 h-9 ui-radius-btn object-cover bg-white/10 shrink-0" />
+              <img
+                src={scThumb(track.artworkSmall || track.artwork, 'tiny')}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="w-9 h-9 ui-radius-btn object-cover bg-white/10 shrink-0"
+              />
               <div className="min-w-0 flex-1 flex flex-col justify-center gap-[2px]">
                 <FadeText className={`text-xs font-semibold leading-[1.22] ${isCurrent ? 'text-[var(--accent-primary)]' : 'text-white/95'}`}>
                   {track.title}
@@ -471,8 +482,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ onNavigate, onOpenFullsc
               </span>
             </div>
           );
-        })}
-      </div>
+        }}
+      />
     );
 
   const renderCommentsList = () => (
@@ -534,7 +545,13 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ onNavigate, onOpenFullsc
               className="flex items-start gap-2.5 p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] text-left cursor-pointer"
             >
               {c.user.avatar ? (
-                <img src={c.user.avatar} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
+                <img
+                  src={scThumb(c.user.avatar, 'tiny')}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="w-7 h-7 rounded-full object-cover shrink-0"
+                />
               ) : (
                 <div className="w-7 h-7 rounded-full bg-white/15 shrink-0" />
               )}

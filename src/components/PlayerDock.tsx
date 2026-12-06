@@ -19,7 +19,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { formatDuration } from '../api';
+import { formatDuration, scThumb } from '../api';
 import { usePlaybackTime, usePlayer } from '../context/PlayerContext';
 import type { AppRoute } from '../types';
 import { AuraSlider } from './ui/AuraSlider';
@@ -163,8 +163,9 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({ onNavigate, onOpenFullsc
           >
             {currentTrack.artworkSmall || currentTrack.artwork ? (
               <img
-                src={currentTrack.artworkSmall || currentTrack.artwork}
+                src={scThumb(currentTrack.artworkSmall || currentTrack.artwork, 'tiny')}
                 alt={currentTrack.title}
+                decoding="async"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               />
             ) : (
