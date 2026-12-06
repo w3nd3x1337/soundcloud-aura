@@ -7,8 +7,6 @@
 [![GitHub release](https://shields.io)](https://github.com/w3nd3x1337/soundcloud-aura/releases)
 [![Built with Rust](https://shields.io)](https://rust-lang.org)
 
-### [Скачать последнюю версию (.exe)](https://github.com/w3nd3x1337/soundcloud-aura/releases](https://github.com/w3nd3x1337/soundcloud-aura/releases/tag/Hotfix)
-
 </div>
 
 ---
